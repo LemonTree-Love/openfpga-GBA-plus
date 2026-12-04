@@ -1,0 +1,45 @@
+# GBA PLUS (personal build of mincer_ray's openFPGA GBA core)
+
+Base: [mincer-ray/openfpga-GBA](https://github.com/mincer-ray/openfpga-GBA) v1.1.0 (GPL-2.0).
+Everything below is added on top; nothing from other cores' source is copied.
+
+## Added
+
+| Menu item | Address | Values |
+|---|---|---|
+| Aspect Ratio | `0x94` | 0 = 3:2 native, 1 = 5:4 (DOS 320x200 art), 2 = 4:3, 3 = Fill (10:9 on the Pocket, 16:9 docked) |
+| Audio Smoothing | `0x98` | 0 = Off, 1 = Light (11 kHz), 2 = Medium (8 kHz), 3 = Strong (6 kHz) |
+
+**Aspect Ratio** — `src/fpga/core/video_adapter.sv` sends the APF end-of-line word
+"Set Scaler Slot" (`rgb[23:13]` = slot, `rgb[2:0]` = 0) on the first clock after every active
+line; the menu value is synchronized and changes at vertical sync. The package's `video.json`
+lists four scaler modes in the same order (slot 3 has `dock_aspect` 16:9). `video_skip` is now
+only asserted while `video_de` is high, as the APF bus rules require. With a Pocket LCD display
+mode (e.g. Original GBA LCD) the Pocket may not fully respect the shape; CRT Trinitron does.
+
+**Audio Smoothing** — `src/fpga/pocket/filters/audio_lpf.sv`: 2nd-order Butterworth low-pass
+at 48 kHz between the DC blocker and the mixer (12.288 MHz audio clock, one multiplier,
+12 clocks per sample). It removes the sample-and-hold images of low-rate GBA Direct Sound
+(heard as hiss / "electric" grit). Off is a straight bypass (one sample of extra latency).
+
+Fast-forward already mutes audio in the base core; unchanged.
+
+## Verification
+
+- `scripts/plus/lpf_model.py` — bit-exact Python model; `lpf_vectors.py` + `tb_audio_lpf.sv`:
+  41,800 samples (music, mode switches, full-scale squares, noise) identical to the model.
+- `tb_video_adapter.sv` — 4 frames against the original adapter: sync, DE and every latched
+  pixel identical; each of the 640 line ends carries the expected slot word; a mid-frame
+  request takes effect at the next vertical sync.
+- Hardware: not yet tested on a Pocket.
+
+## Build and package
+
+Push a branch: `.github/workflows/build-branch.yml` builds with `raetro/quartus:21.1`
+(a free-disk step was added for private-repo runners). Then:
+
+```
+scripts/plus/package_plus.py <downloaded package zip> <staging dir> [--pal1 <custom.PAL1 dir>]
+```
+
+writes `Cores/custom.GBAPlus/` (platform `gba`, shares ROMs and saves with the other GBA cores).
