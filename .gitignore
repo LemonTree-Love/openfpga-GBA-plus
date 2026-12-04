@@ -38,3 +38,7 @@ reference/*
 stresstest.txt
 /docs
 Plan.md
+
+# PLUS: Python caches from scripts/plus
+__pycache__/
+*.pyc

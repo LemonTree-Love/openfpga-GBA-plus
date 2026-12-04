@@ -41,6 +41,7 @@ module audio_mixer #(
     // Controls
     input  logic [   3:0] vol_att,     //! Volume ([0] Max | [7] Min)
     input  logic [   1:0] mix,         //! [0] No Mix | [1] 25% | [2] 50% | [3] 100% (mono)
+    input  logic [   1:0] lpf_mode,    //! PLUS: Audio Smoothing [0] Off | [1] 11k | [2] 8k | [3] 6k (async)
     // Audio From Core
     input  logic          is_signed,   //! Signed Audio
     input  logic [DW-1:0] core_l,      //! Left  Channel Audio from Core
@@ -95,6 +96,7 @@ module audio_mixer #(
 
       .is_signed(is_signed),
       .mix      (mix),
+      .lpf_mode (lpf_mode),
 
       .core_l   (core_al),
       .core_r   (core_ar),

@@ -37,6 +37,7 @@ module audio_filters
 
          input  wire        is_signed,
          input  wire  [1:0] mix,
+         input  wire  [1:0] lpf_mode,   // PLUS: Audio Smoothing, asynchronous (menu register)
 
          input  wire [15:0] core_l,
          input  wire [15:0] core_r,
@@ -129,6 +130,29 @@ module audio_filters
                    .dout        ( adr         )
                );
 
+    // PLUS: Audio Smoothing low-pass between the DC blocker and the mixer.
+    // The menu value is accepted once two synchronized samples agree.
+    reg [1:0] lpf_mode_s = 2'd0;
+    always @(posedge clk) begin
+        reg [1:0] lm1, lm2;
+        lm1 <= lpf_mode;
+        lm2 <= lm1;
+        if (lm2 == lm1)
+            lpf_mode_s <= lm2;
+    end
+
+    wire [15:0] fll, flr;
+    audio_lpf lpf
+              (
+                  .clk   ( clk        ),
+                  .ce    ( sample_ce  ),
+                  .mode  ( lpf_mode_s ),
+                  .in_l  ( adl        ),
+                  .in_r  ( adr        ),
+                  .out_l ( fll        ),
+                  .out_r ( flr        )
+              );
+
     wire [15:0] audio_l_pre;
     wire [15:0] audio_l_mix;
     audio_mix audmix_l
@@ -138,7 +162,7 @@ module audio_filters
                   .att         ( att         ),
                   .mix         ( mix         ),
 
-                  .core_audio  ( adl         ),
+                  .core_audio  ( fll         ),
                   .pre_in      ( audio_r_pre ),
 
                   .pre_out     ( audio_l_pre ),
@@ -154,7 +178,7 @@ module audio_filters
                   .att         ( att         ),
                   .mix         ( mix         ),
 
-                  .core_audio  ( adr         ),
+                  .core_audio  ( flr         ),
                   .pre_in      ( audio_l_pre ),
 
                   .pre_out     ( audio_r_pre ),

@@ -1491,6 +1491,10 @@ reg force_rtc = 0;        // 0 = Off, 1 = Force enable RTC/GPIO
 reg [1:0] turbo_mode = 0; // 0 = Disabled, 1 = Turbo A, 2 = Turbo B
 reg ff_video_stable = 1'b1; // 0 = Classic FF, 1 = wait for complete rendered lines
 reg [2:0] color_mode = 0; // 0 = Off, 1 = GBA 2.2, 2 = GBA 1.6, 3 = NDS 1.6, 4 = VBA 1.4
+// PLUS: picture shape = video.json scaler slot. 0 = 3:2, 1 = 5:4, 2 = 4:3, 3 = Fill (10:9 / TV 16:9)
+reg [1:0] aspect_mode = 0;
+// PLUS: Audio Smoothing low-pass. 0 = Off, 1 = 11 kHz, 2 = 8 kHz, 3 = 6 kHz
+reg [1:0] audio_lpf_mode = 0;
 
 reg [13:0] reset_counter = 0;
 wire       core_reset = (reset_counter != 0);
@@ -1507,6 +1511,8 @@ always @(posedge clk_74a) begin
         32'h88: turbo_mode     <= bridge_wr_data[1:0];
         32'h8C: ff_video_stable <= bridge_wr_data[0];
         32'h90: color_mode <= (bridge_wr_data <= 32'd4) ? bridge_wr_data[2:0] : 3'd0;
+        32'h94: aspect_mode    <= bridge_wr_data[1:0];
+        32'h98: audio_lpf_mode <= bridge_wr_data[1:0];
         endcase
     end
 end
@@ -1549,6 +1555,8 @@ video_adapter video_out (
     .pixel_data ( pixel_out_data ),
     .pixel_we   ( pixel_out_we ),
 
+    .scaler_slot ( aspect_mode ),   // PLUS: clk_74a register, synchronized inside
+
     .video_rgb  ( video_rgb ),
     .video_de   ( video_de ),
     .video_vs   ( video_vs ),
@@ -1577,6 +1585,7 @@ audio_mixer #(
     .vol_att    ( 4'd0 ),
     .mix        ( 2'd0 ),
     .is_signed  ( 1'b1 ),
+    .lpf_mode   ( audio_lpf_mode ), // PLUS: clk_74a register, synchronized inside
     .core_l     ( fast_forward ? 16'h0 : sound_out_left ),
     .core_r     ( fast_forward ? 16'h0 : sound_out_right ),
     .audio_mclk ( audio_mclk ),
