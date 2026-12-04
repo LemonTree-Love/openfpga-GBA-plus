@@ -7,15 +7,22 @@ Everything below is added on top; nothing from other cores' source is copied.
 
 | Menu item | Address | Values |
 |---|---|---|
-| Aspect Ratio | `0x94` | 0 = 3:2 native, 1 = 5:4 (DOS 320x200 art), 2 = 4:3, 3 = Fill (10:9 on the Pocket, 16:9 docked) |
+| Aspect Ratio | `0x94` | 0 = 3:2 native, 1 = 5:4 (DOS 320x200 art), 2 = 4:3, 3 = Fill (10:9 on the Pocket, 16:9 docked), 4 = 7x9 Pixel Fill |
 | Audio Smoothing | `0x98` | 0 = Off, 1 = Light (11 kHz), 2 = Medium (8 kHz), 3 = Strong (6 kHz) |
 
 **Aspect Ratio** — `src/fpga/core/video_adapter.sv` sends the APF end-of-line word
 "Set Scaler Slot" (`rgb[23:13]` = slot, `rgb[2:0]` = 0) on the first clock after every active
 line; the menu value is synchronized and changes at vertical sync. The package's `video.json`
-lists four scaler modes in the same order (slot 3 has `dock_aspect` 16:9). `video_skip` is now
+lists five scaler modes in the same order (slot 3 has `dock_aspect` 16:9). `video_skip` is now
 only asserted while `video_de` is high, as the APF bus rules require. With a Pocket LCD display
 mode (e.g. Original GBA LCD) the Pocket may not fully respect the shape; CRT Trinitron does.
+
+**7x9 Pixel Fill** (slot 4) — the only way to fill the 1600x1440 screen with whole-number
+pixels: frames drop 6 columns at each side (228x160) and the slot's 133:120 aspect makes the
+Pocket scale exactly 7x across and 9x down (1596x1440). Each GBA pixel is 7:9, close to the
+5:6 pixel of DOS 320x200 art (6.7% narrower), so it suits DOS ports such as Chinese Paladin,
+not native GBA games. The crop follows the slot word by one frame, like the scaler. Docked
+there is no integer fit; the slot's `dock_aspect` 19:16 gives the TV the DOS pixel shape.
 
 **Audio Smoothing** — `src/fpga/pocket/filters/audio_lpf.sv`: 2nd-order Butterworth low-pass
 at 48 kHz between the DC blocker and the mixer (12.288 MHz audio clock, one multiplier,
@@ -28,10 +35,11 @@ Fast-forward already mutes audio in the base core; unchanged.
 
 - `scripts/plus/lpf_model.py` — bit-exact Python model; `lpf_vectors.py` + `tb_audio_lpf.sv`:
   41,800 samples (music, mode switches, full-scale squares, noise) identical to the model.
-- `tb_video_adapter.sv` — 4 frames against the original adapter: sync, DE and every latched
-  pixel identical; each of the 640 line ends carries the expected slot word; a mid-frame
-  request takes effect at the next vertical sync.
-- Hardware: not yet tested on a Pocket.
+- `tb_video_adapter.sv` — 11 frames against the original adapter: sync identical; full
+  frames have identical DE and latched pixels 0..239; the five cropped frames latch exactly
+  pixels 6..233 of each line, same values; every line end carries the expected slot word;
+  requests take effect at the next vertical sync and the crop one frame later.
+- Hardware: aspect menu and Audio Smoothing tested on a Pocket (1.1.0-plus.1); 7x9 not yet.
 
 ## Build and package
 

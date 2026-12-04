@@ -27,7 +27,7 @@ module video_adapter (
     input  wire        pixel_we,
 
     // PLUS: requested scaler slot (video.json scaler_modes index), asynchronous
-    input  wire  [1:0] scaler_slot,
+    input  wire  [2:0] scaler_slot,
 
     // Video output to APF scaler (clk_vid domain)
     output reg  [23:0] video_rgb,
@@ -94,8 +94,41 @@ module video_adapter (
         end
     end
 
+    // === PLUS: scaler slot select and 7x9 pixel fill crop ===
+    // APF end-of-line word on the first clock after DE falls:
+    //   rgb[23:13] = slot, rgb[12:3] = 0, rgb[2:0] = 3'b000 (Set Scaler Slot).
+    // It takes effect on the next frame. The request is synchronized, accepted
+    // once two samples agree, and only changes at the start of vertical sync,
+    // so every line of a frame carries the same slot. Slot 0 is the all-zero
+    // word that blanking carried before.
+    //
+    // Slot CROP_SLOT is 228x160: its frames drop CROP_COLS columns at the left
+    // and right, so the Pocket's 1600x1440 screen shows the picture at exactly
+    // 7x horizontally and 9x vertically (1596x1440, aspect 133:120). The crop
+    // follows the slot sent during the previous frame, because the scaler
+    // switches one frame after the word: the active width always matches the
+    // slot the scaler is using.
+    localparam [2:0]        CROP_SLOT = 3'd4;
+    localparam int unsigned CROP_COLS = 6;
+
+    reg [1:0] vs_pipe;    // vertical sync region history (output pipeline below)
+    reg [2:0] slot_m1 = 3'd0, slot_m2 = 3'd0, slot_req = 3'd0, slot_cur = 3'd0;
+    reg       crop = 1'b0;
+    always @(posedge clk_vid) begin
+        slot_m1 <= scaler_slot;
+        slot_m2 <= slot_m1;
+        if (slot_m1 == slot_m2)
+            slot_req <= slot_m2;
+        if (vs_pipe[0] & ~vs_pipe[1]) begin
+            crop     <= (slot_cur == CROP_SLOT);
+            slot_cur <= slot_req;
+        end
+    end
+
     // === Active Area & Sync Region Detection ===
-    wire active    = (h_count < H_ACTIVE) && (v_count < V_ACTIVE);
+    wire h_active  = crop ? ((h_count >= CROP_COLS) && (h_count < H_ACTIVE - CROP_COLS))
+                          : (h_count < H_ACTIVE);
+    wire active    = h_active && (v_count < V_ACTIVE);
     wire hs_region = (h_count >= H_ACTIVE + H_FP) &&
                      (h_count <  H_ACTIVE + H_FP + H_SYNC);
     wire vs_region = (v_count >= V_ACTIVE + V_FP) &&
@@ -120,7 +153,6 @@ module video_adapter (
 
     reg active_d1;
     reg [1:0] hs_pipe;
-    reg [1:0] vs_pipe;
 
     always @(posedge clk_vid) begin
         if (reset) begin
@@ -134,23 +166,6 @@ module video_adapter (
         end
     end
 
-    // === PLUS: scaler slot select ===
-    // APF end-of-line word on the first clock after DE falls:
-    //   rgb[23:13] = slot, rgb[12:3] = 0, rgb[2:0] = 3'b000 (Set Scaler Slot).
-    // It takes effect on the next frame. The request is synchronized, accepted
-    // once two samples agree, and only changes at the start of vertical sync,
-    // so every line of a frame carries the same slot. Slot 0 is the all-zero
-    // word that blanking carried before.
-    reg [1:0] slot_m1 = 2'd0, slot_m2 = 2'd0, slot_req = 2'd0, slot_cur = 2'd0;
-    always @(posedge clk_vid) begin
-        slot_m1 <= scaler_slot;
-        slot_m2 <= slot_m1;
-        if (slot_m1 == slot_m2)
-            slot_req <= slot_m2;
-        if (vs_pipe[0] & ~vs_pipe[1])
-            slot_cur <= slot_req;
-    end
-
     // Stage 2: output registers with sync edge detection
     always @(posedge clk_vid) begin
         if (reset) begin
@@ -162,7 +177,7 @@ module video_adapter (
         end else begin
             // video_de still holds the previous cycle: high here = first cycle after the line
             video_rgb  <= active_d1 ? {r8, g8, b8} :
-                          video_de  ? {8'd0, 1'b0, slot_cur, 13'd0} : 24'd0;
+                          video_de  ? {8'd0, slot_cur, 13'd0} : 24'd0;
             video_de   <= active_d1;
             video_hs   <= hs_pipe[0] & ~hs_pipe[1];
             video_vs   <= vs_pipe[0] & ~vs_pipe[1];

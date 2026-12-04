@@ -7,7 +7,7 @@ bitstream.rbf_r) and writes an SD-card staging tree:
 
   Cores/custom.GBAPlus/        core definition: mincer_ray JSONs + aspect menu + Audio Smoothing
   (optional) Cores/custom.PAL1/  the Chinese Paladin entry (instance JSON chooser, shared save),
-                                 rebuilt on the PLUS bitstream with 5:4 as its default shape
+                                 rebuilt on the PLUS bitstream with 7x9 Pixel Fill as its default shape
 
 Usage: package_plus.py <ci_zip_or_rbf_r> <out_dir> [--pal1 <old custom.PAL1 dir>] [--version V]
 """
@@ -31,8 +31,10 @@ ASPECT = {
         {"name": "5:4 DOS", "value": 1},
         {"name": "4:3", "value": 2},
         {"name": "Fill / TV 16:9", "value": 3},
+        {"name": "7x9 Pixel Fill", "value": 4},
     ],
 }
+PIXEL_FILL = 4
 SMOOTH = {
     "name": "Audio Smoothing", "id": 40, "type": "list", "enabled": True, "address": "0x98",
     "persist": True, "writeonly": True, "defaultval": 0,
@@ -43,8 +45,18 @@ SMOOTH = {
         {"name": "Strong 6kHz", "value": 3},
     ],
 }
-# scaler slot order must match the aspect values above (video_adapter sends the slot number)
-SCALER_SHAPES = [(3, 2, 3, 2), (5, 4, 5, 4), (4, 3, 4, 3), (10, 9, 16, 9)]
+# scaler slot order must match the aspect values above (video_adapter sends the slot number):
+# (width, height, aspect_w, aspect_h, dock_aspect_w, dock_aspect_h)
+# Slot 4 is the 7x9 pixel fill: video_adapter drops 6 columns at each side (228x160) and
+# 133:120 makes the Pocket's 1600x1440 screen show it at exactly 7x and 9x (1596x1440).
+# Docked there is no integer fit, so the TV gets the DOS pixel shape (228*5/6 : 160 = 19:16).
+SCALER_SHAPES = [
+    (240, 160, 3, 2, 3, 2),
+    (240, 160, 5, 4, 5, 4),
+    (240, 160, 4, 3, 4, 3),
+    (240, 160, 10, 9, 16, 9),
+    (228, 160, 133, 120, 19, 16),
+]
 
 
 def read_bitstream(src):
@@ -74,10 +86,12 @@ def video_json():
     v = json.load(open(os.path.join(SRC_PKG, "video.json")))
     base = v["video"]["scaler_modes"][0]
     modes = []
-    for aw, ah, dw, dh in SCALER_SHAPES:
+    for w, h, aw, ah, dw, dh in SCALER_SHAPES:
         m = dict(base)
-        m.update({"aspect_w": aw, "aspect_h": ah, "dock_aspect_w": dw, "dock_aspect_h": dh})
+        m.update({"width": w, "height": h, "aspect_w": aw, "aspect_h": ah,
+                  "dock_aspect_w": dw, "dock_aspect_h": dh})
         modes.append(m)
+    assert len(modes) == len(ASPECT["options"]) <= 8
     v["video"]["scaler_modes"] = modes
     return v
 
@@ -115,7 +129,8 @@ def build_plus(out, rbf, version):
         info = f.read().rstrip()
     with open(os.path.join(d, "info.txt"), "w") as f:
         f.write(info + "\n\nPLUS build (personal): mincer_ray GBA %s plus\n"
-                "- Aspect Ratio menu: 3:2, 5:4, 4:3, Fill (TV 16:9)\n"
+                "- Aspect Ratio menu: 3:2, 5:4, 4:3, Fill (TV 16:9),\n"
+                "  7x9 Pixel Fill (whole screen at 7x/9x pixels, drops 6 columns per side)\n"
                 "- Audio Smoothing: optional 11/8/6 kHz low-pass\n" % base)
     open(os.path.join(d, "bitstream.rbf_r"), "wb").write(rbf)
     return d
@@ -127,13 +142,14 @@ def build_pal1(out, rbf, old_pal1, version):
     os.makedirs(d, exist_ok=True)
     core = json.load(open(os.path.join(old_pal1, "core.json")))
     meta = core["core"]["metadata"]
-    meta["description"] = "Chinese Paladin on GBA PLUS: 5:4, shared save"
+    meta["description"] = "Chinese Paladin on GBA PLUS: 7x9 full screen, shared save"
+    assert len(meta["description"]) <= 63
     meta["version"] = (version or "1.1.0-plus.1") + "-pal1"
     meta["date_release"] = time.strftime("%Y-%m-%d")
     dump(os.path.join(d, "core.json"), core)
     shutil.copy(os.path.join(old_pal1, "data.json"), os.path.join(d, "data.json"))
     dump(os.path.join(d, "video.json"), video_json())
-    dump(os.path.join(d, "interact.json"), interact_json(aspect_default=1, smooth_default=0))
+    dump(os.path.join(d, "interact.json"), interact_json(aspect_default=PIXEL_FILL, smooth_default=0))
     for n in ("input.json", "audio.json", "variants.json", "icon.bin", "info.txt"):
         shutil.copy(os.path.join(old_pal1, n), os.path.join(d, n))
     open(os.path.join(d, "bitstream.rbf_r"), "wb").write(rbf)

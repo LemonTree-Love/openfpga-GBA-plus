@@ -1491,8 +1491,9 @@ reg force_rtc = 0;        // 0 = Off, 1 = Force enable RTC/GPIO
 reg [1:0] turbo_mode = 0; // 0 = Disabled, 1 = Turbo A, 2 = Turbo B
 reg ff_video_stable = 1'b1; // 0 = Classic FF, 1 = wait for complete rendered lines
 reg [2:0] color_mode = 0; // 0 = Off, 1 = GBA 2.2, 2 = GBA 1.6, 3 = NDS 1.6, 4 = VBA 1.4
-// PLUS: picture shape = video.json scaler slot. 0 = 3:2, 1 = 5:4, 2 = 4:3, 3 = Fill (10:9 / TV 16:9)
-reg [1:0] aspect_mode = 0;
+// PLUS: picture shape = video.json scaler slot. 0 = 3:2, 1 = 5:4, 2 = 4:3, 3 = Fill (10:9 / TV 16:9),
+// 4 = 7x9 pixel fill (228x160 crop, video_adapter)
+reg [2:0] aspect_mode = 0;
 // PLUS: Audio Smoothing low-pass. 0 = Off, 1 = 11 kHz, 2 = 8 kHz, 3 = 6 kHz
 reg [1:0] audio_lpf_mode = 0;
 
@@ -1511,7 +1512,7 @@ always @(posedge clk_74a) begin
         32'h88: turbo_mode     <= bridge_wr_data[1:0];
         32'h8C: ff_video_stable <= bridge_wr_data[0];
         32'h90: color_mode <= (bridge_wr_data <= 32'd4) ? bridge_wr_data[2:0] : 3'd0;
-        32'h94: aspect_mode    <= bridge_wr_data[1:0];
+        32'h94: aspect_mode    <= (bridge_wr_data <= 32'd4) ? bridge_wr_data[2:0] : 3'd0;
         32'h98: audio_lpf_mode <= bridge_wr_data[1:0];
         endcase
     end
