@@ -24,6 +24,12 @@ Pocket scale exactly 7x across and 9x down (1596x1440). Each GBA pixel is 7:9, c
 not native GBA games. The crop follows the slot word by one frame, like the scaler. Docked
 there is no integer fit; the slot's `dock_aspect` 19:16 gives the TV the DOS pixel shape.
 
+**Scaler sharpness** (1.1.0-plus.3, packaging only) — `video.json` sets `defaults.sharpness`
+to 3, the sharpest setting of the Pocket's scaler when no Display Mode is on (0 = softest; the
+base core leaves it unset). At 7x9 the scale is exact, so nothing is lost; at the other shapes
+GBA pixels alternate 6 and 7 screen pixels wide, about 0.04 mm apart on the 615 ppi screen.
+The bitstream is the same as 1.1.0-plus.2.
+
 **Audio Smoothing** — `src/fpga/pocket/filters/audio_lpf.sv`: 2nd-order Butterworth low-pass
 at 48 kHz between the DC blocker and the mixer (12.288 MHz audio clock, one multiplier,
 12 clocks per sample). It removes the sample-and-hold images of low-rate GBA Direct Sound
@@ -39,7 +45,8 @@ Fast-forward already mutes audio in the base core; unchanged.
   frames have identical DE and latched pixels 0..239; the five cropped frames latch exactly
   pixels 6..233 of each line, same values; every line end carries the expected slot word;
   requests take effect at the next vertical sync and the crop one frame later.
-- Hardware: aspect menu and Audio Smoothing tested on a Pocket (1.1.0-plus.1); 7x9 not yet.
+- Hardware: aspect menu and Audio Smoothing tested on a Pocket (1.1.0-plus.1); 7x9 and the
+  sharpness default not yet.
 
 ## Build and package
 

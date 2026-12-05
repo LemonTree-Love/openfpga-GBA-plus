@@ -6,6 +6,7 @@ Takes the bitstream from a CI build (the package zip, the artifact zip that cont
 bitstream.rbf_r) and writes an SD-card staging tree:
 
   Cores/custom.GBAPlus/        core definition: mincer_ray JSONs + aspect menu + Audio Smoothing
+                               + scaler sharpness 3 (video.json defaults)
   (optional) Cores/custom.PAL1/  the Chinese Paladin entry (instance JSON chooser, shared save),
                                  rebuilt on the PLUS bitstream with 7x9 Pixel Fill as its default shape
 
@@ -57,6 +58,10 @@ SCALER_SHAPES = [
     (240, 160, 10, 9, 16, 9),
     (228, 160, 133, 120, 19, 16),
 ]
+# Pocket scaler sharpness when no Display Mode is on: 0 softest .. 3 sharpest (video.json
+# "defaults"). 7x9 is an exact integer scale, so the sharpest setting costs nothing there; at
+# the other shapes GBA pixels alternate 6/7 screen pixels wide, too fine to see at 615 ppi.
+SHARPNESS = 3
 
 
 def read_bitstream(src):
@@ -93,6 +98,8 @@ def video_json():
         modes.append(m)
     assert len(modes) == len(ASPECT["options"]) <= 8
     v["video"]["scaler_modes"] = modes
+    assert "defaults" not in v["video"]
+    v["video"]["defaults"] = {"sharpness": SHARPNESS}
     return v
 
 
@@ -131,7 +138,8 @@ def build_plus(out, rbf, version):
         f.write(info + "\n\nPLUS build (personal): mincer_ray GBA %s plus\n"
                 "- Aspect Ratio menu: 3:2, 5:4, 4:3, Fill (TV 16:9),\n"
                 "  7x9 Pixel Fill (whole screen at 7x/9x pixels, drops 6 columns per side)\n"
-                "- Audio Smoothing: optional 11/8/6 kHz low-pass\n" % base)
+                "- Audio Smoothing: optional 11/8/6 kHz low-pass\n"
+                "- Scaler sharpness 3 (sharpest) when no Display Mode is on\n" % base)
     open(os.path.join(d, "bitstream.rbf_r"), "wb").write(rbf)
     return d
 
@@ -150,8 +158,14 @@ def build_pal1(out, rbf, old_pal1, version):
     shutil.copy(os.path.join(old_pal1, "data.json"), os.path.join(d, "data.json"))
     dump(os.path.join(d, "video.json"), video_json())
     dump(os.path.join(d, "interact.json"), interact_json(aspect_default=PIXEL_FILL, smooth_default=0))
-    for n in ("input.json", "audio.json", "variants.json", "icon.bin", "info.txt"):
+    for n in ("input.json", "audio.json", "variants.json", "icon.bin"):
         shutil.copy(os.path.join(old_pal1, n), os.path.join(d, n))
+    with open(os.path.join(SRC_PKG, "info.txt")) as f:
+        info = f.read().rstrip()
+    with open(os.path.join(d, "info.txt"), "w") as f:
+        f.write(info + "\n\nPAL1 entry (personal): the GBA PLUS bitstream with its own platform and a\n"
+                "volume chooser sharing one save. Default shape 7x9 Pixel Fill (turn Display Mode\n"
+                "off to see it), scaler sharpness 3.\n")
     open(os.path.join(d, "bitstream.rbf_r"), "wb").write(rbf)
     return d
 
